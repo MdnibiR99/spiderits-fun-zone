@@ -1,0 +1,74 @@
+<!-- Spider ITS 404 mini-game "Catch the bugs" (v1.0, 2026-11-13). Runs only on the 404 page.
+     The visitor moves the spider with mouse or finger and catches bugs for 30 seconds. Starts only when they press Play.
+     Original code, 2D canvas, no library. Undo: deactivate this snippet. -->
+<style id="sits-404-game-css">
+.sits-bug{ max-width:560px; margin:34px auto 0; padding:18px 18px 16px; border-radius:20px; text-align:center; font-family:Poppins,system-ui,sans-serif;
+  background:linear-gradient(137deg,#181660,#050428); color:#d6dbff; box-shadow:inset 0 1px 0 rgba(255,255,255,.25), 0 22px 44px -22px rgba(14,11,61,.6); }
+.sits-bug h5{ margin:0 0 4px; color:#fff; font-size:18px; font-weight:600; }
+.sits-bug p{ margin:0 0 12px; font-size:14px; line-height:1.5; color:#c9d0ff; }
+.sits-bug canvas{ display:block; width:100%; height:auto; border-radius:14px; background:radial-gradient(420px 260px at 50% 0%, rgba(53,138,237,.28), rgba(53,138,237,0) 70%), #0a0838; touch-action:none; cursor:crosshair; }
+.sits-bug-row{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:12px; font-size:14px; font-weight:500; }
+.sits-bug-row b{ color:#fff; font-weight:600; }
+.sits-bug button{ border:0; cursor:pointer; padding:9px 22px; border-radius:999px; color:#fff; font:600 14px Poppins,system-ui,sans-serif;
+  background:linear-gradient(100deg,#358aed,#4db8f1); box-shadow:inset 0 1px 0 rgba(255,255,255,.45), 0 8px 18px -8px rgba(53,138,237,.8); }
+.sits-bug button:focus-visible{ outline:2px solid #fff; outline-offset:2px; }
+</style>
+<script id="sits-404-game-js">
+(function(){
+  if (!document.body.classList.contains('error404')) return;
+  var host = document.querySelector('#section404 .card404'); if (!host || host.querySelector('.sits-bug')) return;
+  var box = document.createElement('div'); box.className = 'sits-bug';
+  box.innerHTML = '<h5>While you are here: catch the bugs</h5><p>Our spider hunts bugs for a living. Move it with your mouse or finger and catch as many as you can in 30 seconds.</p>'
+    + '<canvas width="520" height="260" role="img" aria-label="Bug catching game area"></canvas>'
+    + '<div class="sits-bug-row"><span>Caught: <b class="sits-bug-score">0</b></span><button type="button">Play</button><span>Time: <b class="sits-bug-time">30</b>s</span></div>';
+  host.appendChild(box);
+  var cv = box.querySelector('canvas'), ctx = cv.getContext('2d'), W = 520, H = 260;
+  var btn = box.querySelector('button'), elS = box.querySelector('.sits-bug-score'), elT = box.querySelector('.sits-bug-time');
+  var sp = { x: W/2, y: 70 }, target = { x: W/2, y: 70 }, bugs = [], score = 0, endAt = 0, running = false, raf = null, best = 0;
+  function spawn(){
+    var side = Math.random() < .5 ? -12 : W + 12, sp2 = .7 + Math.random() * 1.1 + score * .03;
+    bugs.push({ x: side, y: 40 + Math.random() * (H - 60), vx: side < 0 ? sp2 : -sp2, vy: (Math.random() - .5) * .8, t: Math.random() * 6 });
+  }
+  function drawSpider(){
+    ctx.strokeStyle = 'rgba(190,228,255,.7)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(sp.x, 0); ctx.lineTo(sp.x, sp.y); ctx.stroke();
+    ctx.strokeStyle = '#4db8f1'; ctx.lineWidth = 2; var i, a;
+    for (i = 0; i < 8; i++){ a = (i < 4 ? Math.PI : 0) + (i % 4 - 1.5) * .42; ctx.beginPath(); ctx.moveTo(sp.x, sp.y); ctx.quadraticCurveTo(sp.x + Math.cos(a) * 12, sp.y + Math.sin(a) * 12 - 6, sp.x + Math.cos(a) * 19, sp.y + Math.sin(a) * 19 + 3); ctx.stroke(); }
+    ctx.fillStyle = '#358aed'; ctx.beginPath(); ctx.arc(sp.x, sp.y, 8, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sp.x - 3, sp.y - 2, 1.6, 0, 6.2832); ctx.arc(sp.x + 3, sp.y - 2, 1.6, 0, 6.2832); ctx.fill();
+  }
+  function drawBug(b){
+    ctx.strokeStyle = 'rgba(255,190,120,.9)'; ctx.lineWidth = 1.2; var k = Math.sin(b.t * 3) * 2, i;
+    for (i = -1; i <= 1; i++){ ctx.beginPath(); ctx.moveTo(b.x + i * 4, b.y - 4); ctx.lineTo(b.x + i * 5, b.y - 9 + k); ctx.moveTo(b.x + i * 4, b.y + 4); ctx.lineTo(b.x + i * 5, b.y + 9 - k); ctx.stroke(); }
+    ctx.fillStyle = '#ff9f43'; ctx.beginPath(); ctx.ellipse(b.x, b.y, 7, 5, 0, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = '#ffd28a'; ctx.beginPath(); ctx.arc(b.x + (b.vx > 0 ? 6 : -6), b.y, 3, 0, 6.2832); ctx.fill();
+  }
+  function frame(){
+    raf = null; ctx.clearRect(0, 0, W, H);
+    sp.x += (target.x - sp.x) * .18; sp.y += (target.y - sp.y) * .18;
+    var left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000)), i, b, dx, dy;
+    if (running){
+      if (bugs.length < 5 && Math.random() < .05) spawn();
+      for (i = bugs.length - 1; i >= 0; i--){
+        b = bugs[i]; b.x += b.vx; b.y += b.vy; b.t += .1;
+        if (b.y < 24 || b.y > H - 14) b.vy = -b.vy;
+        dx = b.x - sp.x; dy = b.y - sp.y;
+        if (dx * dx + dy * dy < 400){ bugs.splice(i, 1); score++; elS.textContent = score; continue; }
+        if (b.x < -30 || b.x > W + 30) bugs.splice(i, 1);
+      }
+      elT.textContent = left;
+      if (left <= 0){ running = false; bugs = []; best = Math.max(best, score); btn.textContent = 'Play again'; btn.hidden = false; }
+    }
+    for (i = 0; i < bugs.length; i++) drawBug(bugs[i]);
+    drawSpider();
+    if (!running){
+      ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.font = '600 16px Poppins, system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(endAt ? ('Time is up. You caught ' + score + (score === 1 ? ' bug.' : ' bugs.') + (best > score ? ' Best: ' + best : '')) : 'Press Play to start', W / 2, H - 22);
+    }
+    if (running) raf = requestAnimationFrame(frame);
+  }
+  function point(e){ var r = cv.getBoundingClientRect(); target.x = Math.max(10, Math.min(W - 10, (e.clientX - r.left) * W / r.width)); target.y = Math.max(16, Math.min(H - 12, (e.clientY - r.top) * H / r.height)); if (!running && !raf) raf = requestAnimationFrame(frame); }
+  cv.addEventListener('pointermove', point); cv.addEventListener('pointerdown', point);
+  btn.addEventListener('click', function(){ score = 0; bugs = []; elS.textContent = '0'; endAt = Date.now() + 30000; running = true; btn.hidden = true; if (!raf) raf = requestAnimationFrame(frame); });
+  frame();
+})();
+</script>
